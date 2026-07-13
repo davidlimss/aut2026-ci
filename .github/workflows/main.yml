@@ -22,11 +22,44 @@ jobs:
         run: docker build -t my-php-site:latest .
 
       - name: Run AUT
-        run: docker run --network=isolated -p 80:80 --name docker-apache -d my-php-site:latest
+        run: |
+          docker run \
+            --network=isolated \
+            -p 80:80 \
+            --name docker-apache \
+            -d \
+            my-php-site:latest
 
-      - name: Check AUT URL
-        run: curl http://localhost
+      - name: Wait and Check AUT URL
+        run: |
+          echo "Menunggu Apache dan aplikasi siap..."
+
+          for i in {1..30}; do
+            echo "Percobaan ke-$i"
+
+            if curl -fsS http://localhost > aut-response.html; then
+              echo "AUT berhasil diakses."
+              echo "=================================="
+              cat aut-response.html
+              echo "=================================="
+              exit 0
+            fi
+
+            echo "AUT belum siap, menunggu 2 detik..."
+            sleep 2
+          done
+
+          echo "AUT gagal diakses setelah 30 percobaan."
+          echo "Status container:"
+          docker ps -a
+
+          echo "Log container Apache:"
+          docker logs docker-apache
+
+          exit 1
 
       - name: Stop Docker
         if: always()
-        run: docker stop docker-apache
+        run: |
+          docker stop docker-apache || true
+          docker rm docker-apache || true
