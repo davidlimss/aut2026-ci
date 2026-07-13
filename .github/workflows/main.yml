@@ -56,9 +56,14 @@ jobs:
             sleep 2
           done
 
-          echo "AUT gagal diakses"
+          echo "AUT gagal diakses setelah 30 percobaan"
+
+          echo "========== STATUS CONTAINER =========="
           docker ps -a
+
+          echo "========== LOG APACHE =========="
           docker logs docker-apache
+
           exit 1
 
       - name: Selenium Preparation
@@ -83,6 +88,12 @@ jobs:
 
       - name: Run test
         run: python tests/hello_aut.py ${{ env.URL }}
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Screenshot
+          path: screenshot.png
 
       - name: Stop Docker
         if: always()

@@ -8,6 +8,7 @@ class GoogleTestCase(unittest.TestCase):
 
     def setUp(self):
         options = webdriver.FirefoxOptions()
+
         options.add_argument("--ignore-ssl-errors=yes")
         options.add_argument("--ignore-certificate-errors")
 
