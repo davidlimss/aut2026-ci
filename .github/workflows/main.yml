@@ -34,32 +34,37 @@ jobs:
         run: |
           echo "Menunggu Apache dan aplikasi siap..."
 
-          for i in {1..30}; do
-            echo "Percobaan ke-$i"
+          for i in $(seq 1 30); do
+            echo "Percobaan ke-$i dari 30"
 
-            if curl -fsS http://localhost > aut-response.html; then
-              echo "AUT berhasil diakses."
-              echo "=================================="
+            if curl -fsS http://127.0.0.1/ > aut-response.html; then
+              echo "AUT berhasil diakses"
+              echo "========== HTML AUT =========="
               cat aut-response.html
-              echo "=================================="
+              echo "=============================="
               exit 0
             fi
 
-            echo "AUT belum siap, menunggu 2 detik..."
+            echo "AUT belum siap, tunggu 2 detik..."
             sleep 2
           done
 
-          echo "AUT gagal diakses setelah 30 percobaan."
-          echo "Status container:"
+          echo "AUT gagal diakses setelah 30 percobaan"
           docker ps -a
-
-          echo "Log container Apache:"
           docker logs docker-apache
-
           exit 1
+
+      - name: Selenium Preparation
+        run: docker run --network=isolated -d -p 4444:4444 -p 7900:7900 -v /dev/shm:/dev/shm --name firefox-standalone selenium/standalone-firefox:latest
+
+      - name: wait for Selenium Hub
+        run: sh wait.sh
+
+      - name: Check the Hub
+        run: curl http://localhost:4444/ui
 
       - name: Stop Docker
         if: always()
         run: |
           docker stop docker-apache || true
-          docker rm docker-apache || true
+          docker stop firefox-standalone || true
