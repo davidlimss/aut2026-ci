@@ -1,0 +1,120 @@
+name: Parallel Browser Testing
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  parallel-test:
+    name: Functional Test - ${{ matrix.browser }}
+
+    permissions: write-all
+
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+
+      matrix:
+        include:
+          - browser: firefox
+            image: selenium/standalone-firefox:latest
+
+          - browser: chrome
+            image: selenium/standalone-chrome:latest
+
+          - browser: edge
+            image: selenium/standalone-edge:latest
+
+    steps:
+      - name: Checkout the repo
+        uses: actions/checkout@v4
+
+      - name: Create isolated network
+        run: docker network create --driver bridge isolated
+
+      - name: Deploy AUT
+        run: docker build -t my-php-site:latest .
+
+      - name: Run AUT
+        run: |
+          docker run \
+            --network=isolated \
+            -p 80:80 \
+            --name docker-apache \
+            -t \
+            -d \
+            my-php-site:latest
+
+      - name: Get AUT URL
+        run: |
+          URL=http://$(ip -f inet -o addr show docker0 | awk '{print $4}' | cut -d '/' -f 1)
+          echo "URL=$URL" >> $GITHUB_ENV
+          echo "AUT URL: $URL"
+
+      - name: Check AUT Url
+        run: |
+          echo "Menunggu AUT siap..."
+
+          for i in $(seq 1 30); do
+            echo "Percobaan ke-$i dari 30"
+
+            if curl -fsS "${{ env.URL }}" > aut-response.html; then
+              echo "AUT berhasil diakses"
+              cat aut-response.html
+              exit 0
+            fi
+
+            echo "AUT belum siap, menunggu 2 detik..."
+            sleep 2
+          done
+
+          echo "AUT gagal diakses"
+
+          docker ps -a
+          docker logs docker-apache
+
+          exit 1
+
+      - name: Selenium Preparation - ${{ matrix.browser }}
+        run: |
+          docker run \
+            --network=isolated \
+            -d \
+            -p 4444:4444 \
+            -p 7900:7900 \
+            -v /dev/shm:/dev/shm \
+            --name selenium-${{ matrix.browser }} \
+            ${{ matrix.image }}
+
+      - name: Wait for Selenium Hub
+        run: sh wait.sh
+
+      - name: Check the Hub
+        run: curl http://localhost:4444/ui
+
+      - name: Install Selenium client
+        run: pip install -U selenium
+
+      - name: Run test - ${{ matrix.browser }}
+        run: |
+          python tests/hello_aut_parallel.py \
+            "${{ matrix.browser }}" \
+            "${{ env.URL }}"
+
+      - name: Upload Artifact - ${{ matrix.browser }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Screenshot-${{ matrix.browser }}
+          path: screenshot-${{ matrix.browser }}.png
+
+      - name: Stop Docker
+        if: always()
+        run: |
+          docker stop docker-apache || true
+          docker stop selenium-${{ matrix.browser }} || true
+          docker rm docker-apache || true
+          docker rm selenium-${{ matrix.browser }} || true
