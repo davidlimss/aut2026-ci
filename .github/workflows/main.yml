@@ -27,17 +27,24 @@ jobs:
             --network=isolated \
             -p 80:80 \
             --name docker-apache \
+            -t \
             -d \
             my-php-site:latest
 
-      - name: Wait and Check AUT URL
+      - name: Get AUT URL
         run: |
-          echo "Menunggu Apache dan aplikasi siap..."
+          URL=http://$(ip -f inet -o addr show docker0 | awk '{print $4}' | cut -d '/' -f 1)
+          echo "URL=$URL" >> $GITHUB_ENV
+          echo "AUT URL: $URL"
+
+      - name: Check AUT Url
+        run: |
+          echo "Menunggu AUT siap..."
 
           for i in $(seq 1 30); do
             echo "Percobaan ke-$i dari 30"
 
-            if curl -fsS http://127.0.0.1/ > aut-response.html; then
+            if curl -fsS "${{ env.URL }}" > aut-response.html; then
               echo "AUT berhasil diakses"
               echo "========== HTML AUT =========="
               cat aut-response.html
@@ -45,17 +52,25 @@ jobs:
               exit 0
             fi
 
-            echo "AUT belum siap, tunggu 2 detik..."
+            echo "AUT belum siap, menunggu 2 detik..."
             sleep 2
           done
 
-          echo "AUT gagal diakses setelah 30 percobaan"
+          echo "AUT gagal diakses"
           docker ps -a
           docker logs docker-apache
           exit 1
 
       - name: Selenium Preparation
-        run: docker run --network=isolated -d -p 4444:4444 -p 7900:7900 -v /dev/shm:/dev/shm --name firefox-standalone selenium/standalone-firefox:latest
+        run: |
+          docker run \
+            --network=isolated \
+            -d \
+            -p 4444:4444 \
+            -p 7900:7900 \
+            -v /dev/shm:/dev/shm \
+            --name firefox-standalone \
+            selenium/standalone-firefox:latest
 
       - name: wait for Selenium Hub
         run: sh wait.sh
